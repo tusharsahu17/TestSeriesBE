@@ -28,7 +28,29 @@ async function getExamById(examId) {
   try {
     connection = await createDbConnection();
     const [rows] = await connection.query('SELECT * FROM exams WHERE id = ?', [examId]);
-    return rows[0];
+    if (!rows[0]) return null;
+
+    const [testCounts] = await connection.query(
+      `SELECT
+         COUNT(*) AS total,
+         COALESCE(SUM(CASE WHEN LOWER(test_type) = 'topic_wise' THEN 1 ELSE 0 END), 0) AS topic_wise,
+         COALESCE(SUM(CASE WHEN LOWER(test_type) = 'multi_topic' THEN 1 ELSE 0 END), 0) AS multi_topic,
+         COALESCE(SUM(CASE WHEN LOWER(test_type) = 'full_length' THEN 1 ELSE 0 END), 0) AS full_length
+       FROM tests
+       WHERE exam_id = ? AND is_active = TRUE AND is_published = TRUE`,
+      [examId]
+    );
+
+    const counts = testCounts[0] || {};
+    return {
+      ...rows[0],
+      test_counts: {
+        total: Number(counts.total || 0),
+        topic_wise: Number(counts.topic_wise || 0),
+        multi_topic: Number(counts.multi_topic || 0),
+        full_length: Number(counts.full_length || 0),
+      },
+    };
   } finally {
     if (connection) await connection.end();
   }
