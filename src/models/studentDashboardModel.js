@@ -2,6 +2,7 @@ const { createDbConnection } = require("../config/db");
 const {
   ensureStudentDashboardTables,
 } = require("../config/initStudentDashboardTables");
+const { ensureTopicWiseTests } = require("../config/initTopicWiseTests");
 const notificationModel = require("./notificationModel");
 
 const EVALUATED_ATTEMPT_STATUSES = new Set(["COMPLETED", "EVALUATED"]);
@@ -108,6 +109,7 @@ async function withConnection(existingConnection, fn) {
   let connection;
   try {
     connection = await createDbConnection();
+    await ensureTopicWiseTests(connection);
     return await fn(connection);
   } finally {
     if (connection) await connection.end();

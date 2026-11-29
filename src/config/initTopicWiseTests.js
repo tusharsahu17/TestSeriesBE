@@ -149,10 +149,12 @@ async function initTopicWiseTests(existingConnection = null) {
       `);
     }
 
+    const subtopicIdType = await getIdColumnType(connection, 'subtopics');
+
     // 5. Add topic_id and subtopic_id columns to tests table
     const testColumns = [
-      'ADD COLUMN topic_id BIGINT NULL',
-      'ADD COLUMN subtopic_id BIGINT NULL'
+      `ADD COLUMN topic_id ${topicIdType} NULL`,
+      `ADD COLUMN subtopic_id ${subtopicIdType} NULL`
     ];
 
     for (const col of testColumns) {
@@ -195,9 +197,9 @@ async function initTopicWiseTests(existingConnection = null) {
 
     // 6. Add subject_id, topic_id, subtopic_id columns to questions table
     const questionColumns = [
-      'ADD COLUMN subject_id BIGINT NULL',
-      'ADD COLUMN topic_id BIGINT NULL',
-      'ADD COLUMN subtopic_id BIGINT NULL'
+      `ADD COLUMN subject_id ${subjectIdType} NULL`,
+      `ADD COLUMN topic_id ${topicIdType} NULL`,
+      `ADD COLUMN subtopic_id ${subtopicIdType} NULL`
     ];
 
     for (const col of questionColumns) {
