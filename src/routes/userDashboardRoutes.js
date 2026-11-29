@@ -14,6 +14,62 @@ router.use(authenticateStudent);
 
 /**
  * @swagger
+ * /api/user/profile:
+ *   get:
+ *     summary: Get authenticated student profile information
+ *     tags: [Student Dashboard]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Student profile details
+ *       401:
+ *         description: Token required
+ *       404:
+ *         description: Student profile not found
+ */
+router.get('/profile', studentDashboardController.getProfile);
+
+/**
+ * @swagger
+ * /api/user/profile:
+ *   put:
+ *     summary: Update authenticated student profile information
+ *     tags: [Student Dashboard]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               username:
+ *                 type: string
+ *               name:
+ *                 type: string
+ *                 nullable: true
+ *               email:
+ *                 type: string
+ *                 format: email
+ *                 nullable: true
+ *     responses:
+ *       200:
+ *         description: Student profile updated successfully
+ *       400:
+ *         description: Validation error
+ *       401:
+ *         description: Token required
+ *       404:
+ *         description: Student profile not found
+ *       409:
+ *         description: Username or email already exists
+ */
+router.put('/profile', studentDashboardController.updateProfile);
+
+/**
+ * @swagger
  * /api/user/dashboard:
  *   get:
  *     summary: Get combined student dashboard payload (all 6 sections)
@@ -62,6 +118,26 @@ router.get('/dashboard/summary', studentDashboardController.getDashboardSummary)
  *         schema:
  *           type: integer
  *         description: Filter available tests by exam ID
+ *       - in: query
+ *         name: subject_id
+ *         schema:
+ *           type: integer
+ *         description: Filter available tests by subject ID
+ *       - in: query
+ *         name: topic_id
+ *         schema:
+ *           type: integer
+ *         description: Filter available tests by topic ID
+ *       - in: query
+ *         name: subtopic_id
+ *         schema:
+ *           type: integer
+ *         description: Filter available tests by subtopic ID
+ *       - in: query
+ *         name: test_type
+ *         schema:
+ *           type: string
+ *         description: Filter available tests by test type (e.g. topic_wise, subject_wise, full_length)
  *       - in: query
  *         name: bucket
  *         schema:
@@ -127,6 +203,16 @@ router.get('/dashboard/recent-attempts', studentDashboardController.getRecentAtt
  *         name: subject
  *         schema:
  *           type: string
+ *       - in: query
+ *         name: topic_id
+ *         schema:
+ *           type: integer
+ *         description: Filter performance analytics by topic ID
+ *       - in: query
+ *         name: test_type
+ *         schema:
+ *           type: string
+ *         description: Filter performance analytics by test type
  *     responses:
  *       200:
  *         description: Student performance analytics
@@ -162,6 +248,26 @@ router.get('/dashboard/notifications', studentDashboardController.getDashboardNo
  *         schema:
  *           type: integer
  *         description: Filter tests by exam ID
+ *       - in: query
+ *         name: subject_id
+ *         schema:
+ *           type: integer
+ *         description: Filter tests by subject ID
+ *       - in: query
+ *         name: topic_id
+ *         schema:
+ *           type: integer
+ *         description: Filter tests by topic ID
+ *       - in: query
+ *         name: subtopic_id
+ *         schema:
+ *           type: integer
+ *         description: Filter tests by subtopic ID
+ *       - in: query
+ *         name: test_type
+ *         schema:
+ *           type: string
+ *         description: Filter tests by test type (e.g. topic_wise, subject_wise, full_length)
  *       - in: query
  *         name: bucket
  *         schema:
