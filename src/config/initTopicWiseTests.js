@@ -17,10 +17,15 @@ async function getIdColumnType(connection, tableName) {
   return 'BIGINT';
 }
 
-async function initTopicWiseTests() {
-  let connection;
+let ensurePromise = null;
+
+async function initTopicWiseTests(existingConnection = null) {
+  let connection = existingConnection;
+  const shouldClose = !existingConnection;
   try {
-    connection = await createDbConnection();
+    if (!connection) {
+      connection = await createDbConnection();
+    }
 
     const subjectIdType = await getIdColumnType(connection, 'subjects');
 
@@ -243,11 +248,22 @@ async function initTopicWiseTests() {
     console.log('Topic-wise test schema and hierarchy tables initialized successfully.');
   } catch (error) {
     console.error('Error initializing topic-wise tests schema:', error.message || error);
+    throw error;
   } finally {
-    if (connection) {
+    if (shouldClose && connection) {
       await connection.end();
     }
   }
+}
+
+async function ensureTopicWiseTests(existingConnection = null) {
+  if (!ensurePromise) {
+    ensurePromise = initTopicWiseTests(existingConnection).catch((err) => {
+      ensurePromise = null;
+      throw err;
+    });
+  }
+  return ensurePromise;
 }
 
 if (require.main === module) {
@@ -259,4 +275,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { initTopicWiseTests };
+module.exports = { initTopicWiseTests, ensureTopicWiseTests };

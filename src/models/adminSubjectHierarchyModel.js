@@ -1,4 +1,5 @@
 const { createDbConnection } = require('../config/db');
+const { ensureTopicWiseTests } = require('../config/initTopicWiseTests');
 
 // -----------------------------------------
 // Topics
@@ -55,6 +56,7 @@ async function getTopicById(id) {
   let connection;
   try {
     connection = await createDbConnection();
+    await ensureTopicWiseTests(connection);
     const [rows] = await connection.query(`
       SELECT t.*, s.name AS subject_name,
         (SELECT COUNT(*) FROM subtopics WHERE topic_id = t.id) AS subtopic_count,
@@ -77,6 +79,7 @@ async function getTopicsBySubject(subjectId) {
   let connection;
   try {
     connection = await createDbConnection();
+    await ensureTopicWiseTests(connection);
     const [rows] = await connection.query(`
       SELECT 
         t.*,
@@ -183,6 +186,7 @@ async function getFullHierarchyBySubject(subjectId, options = {}) {
   let connection;
   try {
     connection = await createDbConnection();
+    await ensureTopicWiseTests(connection);
     const studentOnly = Boolean(options.studentView || options.publishedOnly);
 
     const subjectQuery = studentOnly
@@ -244,6 +248,7 @@ async function getFullHierarchyByExam(examId, options = {}) {
   let connection;
   try {
     connection = await createDbConnection();
+    await ensureTopicWiseTests(connection);
     const studentOnly = Boolean(options.studentView || options.publishedOnly);
 
     const examQuery = studentOnly

@@ -26,7 +26,7 @@ const pdfCategoryRoutes = require('./routes/pdfCategoryRoutes');
 const { initPdfTables } = require('./config/initPdf');
 const { initQuestionBankAdmin } = require('./config/initQuestionBankAdmin');
 const { initTestsAdmin } = require('./config/initTestsAdmin');
-const { initTopicWiseTests } = require('./config/initTopicWiseTests');
+const { initTopicWiseTests, ensureTopicWiseTests } = require('./config/initTopicWiseTests');
 const swaggerUi = require('swagger-ui-express');
 const swaggerSpec = require('./config/swagger');
 
@@ -36,7 +36,7 @@ const swaggerSpec = require('./config/swagger');
     await initPdfTables();
     await initQuestionBankAdmin();
     await initTestsAdmin();
-    await initTopicWiseTests();
+    await ensureTopicWiseTests();
   } catch (err) {
     console.warn('Database auto-init warning:', err.message);
   }
