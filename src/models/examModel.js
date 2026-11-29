@@ -1,4 +1,5 @@
 const { createDbConnection } = require('../config/db');
+const { ensureTopicWiseTests } = require('../config/initTopicWiseTests');
 
 function generateSlug(text) {
   return text
@@ -204,6 +205,7 @@ async function getSubjectsForExam(examId) {
   let connection;
   try {
     connection = await createDbConnection();
+    await ensureTopicWiseTests(connection);
     const [rows] = await connection.query(`
       SELECT 
         s.*, 

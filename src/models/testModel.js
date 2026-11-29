@@ -1,4 +1,5 @@
 const { createDbConnection } = require('../config/db');
+const { ensureTopicWiseTests } = require('../config/initTopicWiseTests');
 const { loadTestQuestionsMap } = require('./studentDashboardModel');
 
 async function syncTestQuestionStats(testId, existingConnection = null) {
@@ -32,6 +33,7 @@ async function getTestById(testId) {
   let connection;
   try {
     connection = await createDbConnection();
+    await ensureTopicWiseTests(connection);
     const [rows] = await connection.query(`
       SELECT 
         tests.*, 
@@ -160,6 +162,7 @@ async function createTest(data) {
   let connection;
   try {
     connection = await createDbConnection();
+    await ensureTopicWiseTests(connection);
     await connection.beginTransaction();
 
     const { 
@@ -225,6 +228,7 @@ async function updateTest(id, data) {
   let connection;
   try {
     connection = await createDbConnection();
+    await ensureTopicWiseTests(connection);
     await connection.beginTransaction();
 
     const fields = [];
@@ -283,6 +287,7 @@ async function deleteTest(id) {
   let connection;
   try {
     connection = await createDbConnection();
+    await ensureTopicWiseTests(connection);
     await connection.beginTransaction();
 
     // 1. Unlink questions directly assigned to this test so they remain in Question Bank
@@ -325,6 +330,7 @@ async function getAllTests(filters = {}) {
   let connection;
   try {
     connection = await createDbConnection();
+    await ensureTopicWiseTests(connection);
     let query = `
       SELECT 
         tests.*, 
@@ -393,6 +399,7 @@ async function duplicateTest(id) {
   let connection;
   try {
     connection = await createDbConnection();
+    await ensureTopicWiseTests(connection);
     await connection.beginTransaction();
 
     // 1. Get original test
