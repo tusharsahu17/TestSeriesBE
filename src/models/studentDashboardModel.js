@@ -1039,7 +1039,6 @@ async function getAvailableTests(
     const testType = options.test_type || options.testType;
 
     const accessCtx = await getStudentAccessContext(connection, userId);
-
     // Fetch weak subjects from student's evaluated performance for recommendation scoring
     const { attempts: evaluatedHistory } =
       await loadEvaluatedAttemptsWithMetrics(connection, userId);

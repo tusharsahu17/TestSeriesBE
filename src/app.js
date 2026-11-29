@@ -30,17 +30,19 @@ const { initTopicWiseTests, ensureTopicWiseTests } = require('./config/initTopic
 const swaggerUi = require('swagger-ui-express');
 const swaggerSpec = require('./config/swagger');
 
-// Ensure schemas, hierarchy, test_topics, and constraints exist sequentially without DDL deadlocks
-(async () => {
-  try {
-    await initPdfTables();
-    await initQuestionBankAdmin();
-    await initTestsAdmin();
-    await ensureTopicWiseTests();
-  } catch (err) {
-    console.warn('Database auto-init warning:', err.message);
-  }
-})();
+// Avoid running 4 sequential DDL migrations on every serverless cold start unless opted in
+if (process.env.AUTO_INIT_DB === 'true') {
+  (async () => {
+    try {
+      await initPdfTables();
+      await initQuestionBankAdmin();
+      await initTestsAdmin();
+      await ensureTopicWiseTests();
+    } catch (err) {
+      console.warn('Database auto-init warning:', err.message);
+    }
+  })();
+}
 
 const app = express();
 app.enable('trust proxy');
