@@ -68,8 +68,14 @@ const bulkUploadQuestionsHandler = async (req, res) => {
     const sheet = workbook.Sheets[sheetName];
     const data = xlsx.utils.sheet_to_json(sheet);
 
+    const parseOptionalInt = (val) => {
+      if (val === undefined || val === null || String(val).trim() === '') return null;
+      const parsed = parseInt(val, 10);
+      return Number.isNaN(parsed) ? null : parsed;
+    };
+
     const questionsToCreate = data.map(row => {
-      // Map standard headers: Question, Option A, Option B, Option C, Option D, Correct Answer, Explanation, Subject, Topic, Difficulty
+      // Map standard headers: Question, Option A, Option B, Option C, Option D, Correct Answer, Explanation, Subject, Subject ID, Topic, Topic ID, Subtopic, Subtopic ID, Difficulty
       const options = [];
       const correctAns = String(row['Correct Answer']).toUpperCase().trim();
       
@@ -82,7 +88,11 @@ const bulkUploadQuestionsHandler = async (req, res) => {
         question_text: row['Question'],
         explanation: row['Explanation'] || null,
         subject: row['Subject'] || null,
+        subject_id: parseOptionalInt(row['Subject ID']),
         topic: row['Topic'] || null,
+        topic_id: parseOptionalInt(row['Topic ID']),
+        subtopic: row['Subtopic'] || null,
+        subtopic_id: parseOptionalInt(row['Subtopic ID']),
         difficulty: row['Difficulty'] || 'Medium',
         marks: parseFloat(row['Marks']) || 1,
         negative_marks: parseFloat(row['Negative Marks']) || 0,

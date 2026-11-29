@@ -13,19 +13,19 @@ async function createQuestion(data) {
       options // array of { option_text, option_key, is_correct, display_order }
     } = data;
 
-    // Auto-resolve names from IDs if not provided
-    if (topic_id && !topic) {
-      const [tRows] = await connection.query('SELECT name, subject_id FROM topics WHERE id = ?', [topic_id]);
-      if (tRows.length > 0) {
-        topic = tRows[0].name;
-        if (!subject_id) subject_id = tRows[0].subject_id;
-      }
-    }
+    // Auto-resolve names from IDs if not provided (resolve bottom-up: subtopic -> topic -> subject)
     if (subtopic_id && !subtopic) {
       const [stRows] = await connection.query('SELECT name, topic_id FROM subtopics WHERE id = ?', [subtopic_id]);
       if (stRows.length > 0) {
         subtopic = stRows[0].name;
         if (!topic_id) topic_id = stRows[0].topic_id;
+      }
+    }
+    if (topic_id && !topic) {
+      const [tRows] = await connection.query('SELECT name, subject_id FROM topics WHERE id = ?', [topic_id]);
+      if (tRows.length > 0) {
+        topic = tRows[0].name;
+        if (!subject_id) subject_id = tRows[0].subject_id;
       }
     }
     if (subject_id && !subject) {
@@ -35,18 +35,39 @@ async function createQuestion(data) {
       }
     }
 
-    // Auto-resolve IDs from names if IDs are missing
+    // Auto-resolve IDs from names if IDs are missing (resolve top-down so topic/subtopic can scope by parent ID)
+    if (!subject_id && subject) {
+      const [sRows] = await connection.query('SELECT id FROM subjects WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1', [String(subject).trim()]);
+      if (sRows.length > 0) {
+        subject_id = sRows[0].id;
+      }
+    }
     if (!topic_id && topic) {
-      const [tRows] = await connection.query('SELECT id, subject_id FROM topics WHERE LOWER(name) = LOWER(?) LIMIT 1', [topic.trim()]);
+      const topicName = String(topic).trim();
+      let tRows = [];
+      if (subject_id) {
+        [tRows] = await connection.query('SELECT id, subject_id FROM topics WHERE LOWER(TRIM(name)) = LOWER(?) AND subject_id = ? LIMIT 1', [topicName, subject_id]);
+      }
+      if (tRows.length === 0) {
+        [tRows] = await connection.query('SELECT id, subject_id FROM topics WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1', [topicName]);
+      }
       if (tRows.length > 0) {
         topic_id = tRows[0].id;
         if (!subject_id) subject_id = tRows[0].subject_id;
       }
     }
-    if (!subject_id && subject) {
-      const [sRows] = await connection.query('SELECT id FROM subjects WHERE LOWER(name) = LOWER(?) LIMIT 1', [subject.trim()]);
-      if (sRows.length > 0) {
-        subject_id = sRows[0].id;
+    if (!subtopic_id && subtopic) {
+      const subtopicName = String(subtopic).trim();
+      let stRows = [];
+      if (topic_id) {
+        [stRows] = await connection.query('SELECT id, topic_id FROM subtopics WHERE LOWER(TRIM(name)) = LOWER(?) AND topic_id = ? LIMIT 1', [subtopicName, topic_id]);
+      }
+      if (stRows.length === 0) {
+        [stRows] = await connection.query('SELECT id, topic_id FROM subtopics WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1', [subtopicName]);
+      }
+      if (stRows.length > 0) {
+        subtopic_id = stRows[0].id;
+        if (!topic_id) topic_id = stRows[0].topic_id;
       }
     }
 
@@ -225,11 +246,15 @@ async function getAllQuestions(filters = {}) {
       }
     }
 
-    const idFilterFields = ['subject_id', 'topic_id', 'subtopic_id'];
-    for (const field of idFilterFields) {
-      if (filters[field] !== undefined && filters[field] !== '') {
-        query += ` AND q.${field} = ?`;
-        values.push(filters[field]);
+    const idFilterMap = [
+      { idField: 'subject_id', nameField: 'subject', table: 'subjects' },
+      { idField: 'topic_id', nameField: 'topic', table: 'topics' },
+      { idField: 'subtopic_id', nameField: 'subtopic', table: 'subtopics' }
+    ];
+    for (const { idField, nameField, table } of idFilterMap) {
+      if (filters[idField] !== undefined && filters[idField] !== '') {
+        query += ` AND (q.${idField} = ? OR (q.${idField} IS NULL AND LOWER(TRIM(q.${nameField})) = (SELECT LOWER(TRIM(name)) FROM ${table} WHERE id = ? LIMIT 1)))`;
+        values.push(filters[idField], filters[idField]);
       }
     }
 
