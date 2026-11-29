@@ -125,7 +125,14 @@ async function ensureForeignKey(
     return;
   }
 
-  const allowedTables = ["tests", "questions", "topics", "subtopics"];
+  // const allowedTables = ["tests", "questions", "topics", "subtopics"];
+  const allowedTables = [
+    "tests",
+    "questions",
+    "topics",
+    "subtopics",
+    "subjects",
+  ];
 
   if (
     !allowedTables.includes(tableName) ||
@@ -169,9 +176,8 @@ async function ensureForeignKey(
     ) {
       return;
     }
-
     console.error("Failed adding foreign key.");
-    console.error("SQL:", sql);
+    console.error("Failed SQL:", sql);
     console.error("Error code:", error.code);
     console.error("Error message:", error.message);
 
@@ -384,7 +390,8 @@ async function initTopicWiseTests(existingConnection = null) {
   } catch (error) {
     console.error("Topic-wise schema initialization failed.");
     console.error("Database:", connection ? "Connected" : "Not connected");
-    console.error("Failed SQL:", currentSql);
+    // console.error("Failed SQL:", currentSql);
+    console.error("Last tracked SQL:", currentSql);
     console.error("Error code:", error.code);
     console.error("Error message:", error.message);
 
