@@ -167,6 +167,7 @@ async function initTopicWiseTests(existingConnection = null) {
       }
     }
 
+    
     // Add foreign keys to tests table if not present
     try {
       const [fkRows] = await connection.query(`
