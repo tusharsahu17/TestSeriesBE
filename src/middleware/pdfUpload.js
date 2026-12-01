@@ -99,17 +99,26 @@ const fileFilter = (req, file, cb) => {
   }
 };
 
+const MAX_PDF_FILE_SIZE_MB = Number(process.env.MAX_PDF_FILE_SIZE_MB || 25);
+const MAX_PDF_FILE_SIZE_BYTES = MAX_PDF_FILE_SIZE_MB * 1024 * 1024;
+
 const upload = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 25 * 1024 * 1024, // 25MB limit (recommended for Vercel request limits)
+    fileSize: MAX_PDF_FILE_SIZE_BYTES,
   },
 });
 
 const handlePdfUpload = (req, res, next) => {
   upload.any()(req, res, (err) => {
     if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({
+          success: false,
+          error: `File size exceeds ${MAX_PDF_FILE_SIZE_MB}MB limit`,
+        });
+      }
       return res.status(400).json({
         success: false,
         error: `File upload error: ${err.message}`,
@@ -135,4 +144,6 @@ const handlePdfUpload = (req, res, next) => {
 
 module.exports = {
   handlePdfUpload,
+  MAX_PDF_FILE_SIZE_MB,
+  MAX_PDF_FILE_SIZE_BYTES,
 };

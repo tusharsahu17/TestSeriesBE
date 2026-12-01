@@ -98,8 +98,48 @@ const authenticateStudent = (req, res, next) => {
   });
 };
 
+const authenticateAdmin = (req, res, next) => {
+  authenticateToken(req, res, async () => {
+    const role = String(req.user?.role || '').toLowerCase();
+    const adminId = Number(req.user?.adminId || req.user?.id);
+    if (role !== 'admin' || !Number.isInteger(adminId) || adminId <= 0) {
+      return res.status(403).json({
+        success: false,
+        message: 'Admin access required',
+      });
+    }
+
+    let connection;
+    try {
+      connection = await createDbConnection();
+      const [rows] = await connection.query(
+        "SELECT id, username, role FROM users WHERE id = ? AND role = 'admin'",
+        [adminId]
+      );
+      if (rows.length === 0) {
+        return res.status(403).json({
+          success: false,
+          message: 'Admin account not found',
+        });
+      }
+      req.admin = {
+        id: rows[0].id,
+        username: rows[0].username,
+        role: 'admin',
+      };
+      next();
+    } catch (error) {
+      console.error('Error authenticating admin:', error);
+      res.status(500).json({ success: false, message: 'Admin authentication failed' });
+    } finally {
+      if (connection) await connection.end();
+    }
+  });
+};
+
 module.exports = {
   authenticateToken,
   optionalAuthenticateToken,
   authenticateStudent,
+  authenticateAdmin,
 };

@@ -23,7 +23,12 @@ const userDashboardRoutes = require('./routes/userDashboardRoutes');
 const uploadRoutes = require('./routes/uploadRoutes');
 const pdfRoutes = require('./routes/pdfRoutes');
 const pdfCategoryRoutes = require('./routes/pdfCategoryRoutes');
+const examCategoryRoutes = require('./routes/examCategoryRoutes');
+const pdfSubcategoryRoutes = require('./routes/pdfSubcategoryRoutes');
+const adminExamPdfRoutes = require('./routes/adminExamPdfRoutes');
+const examPdfRoutes = require('./routes/examPdfRoutes');
 const { initPdfTables } = require('./config/initPdf');
+const { initExamPdfTables } = require('./config/initExamPdf');
 const { initQuestionBankAdmin } = require('./config/initQuestionBankAdmin');
 const { initTestsAdmin } = require('./config/initTestsAdmin');
 const { initTopicWiseTests, ensureTopicWiseTests } = require('./config/initTopicWiseTests');
@@ -35,6 +40,7 @@ if (process.env.AUTO_INIT_DB === 'true') {
   (async () => {
     try {
       await initPdfTables();
+      await initExamPdfTables();
       await initQuestionBankAdmin();
       await initTestsAdmin();
       await ensureTopicWiseTests();
@@ -83,6 +89,12 @@ app.use('/api/pdfs', pdfRoutes);
 app.use('/api/pdf-categories', pdfCategoryRoutes);
 app.use('/api/admin/pdfs', pdfRoutes);
 app.use('/api/admin/pdf-categories', pdfCategoryRoutes);
+
+// Exam-Wise PDF Management System Routes
+app.use('/api/exam-categories', examCategoryRoutes);
+app.use('/api/pdf-subcategories', pdfSubcategoryRoutes);
+app.use('/api/admin/exam-pdfs', adminExamPdfRoutes);
+app.use('/api/exam-pdfs', examPdfRoutes);
 
 app.use('/api/admin/auth', adminRoutes);
 app.use('/api/admin/users', adminUserRoutes);
