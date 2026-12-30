@@ -65,6 +65,46 @@ router.post('/:attemptId/answer', attemptController.saveAnswer);
 
 /**
  * @swagger
+ * /api/attempts/{attemptId}/answers:
+ *   post:
+ *     summary: Batch save multiple answers for a specific test attempt
+ *     tags: [Attempts]
+ *     parameters:
+ *       - in: path
+ *         name: attemptId
+ *         schema:
+ *           type: integer
+ *         required: true
+ *         description: The attempt ID
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - answers
+ *             properties:
+ *               answers:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *                   required:
+ *                     - questionId
+ *                   properties:
+ *                     questionId:
+ *                       type: integer
+ *                     optionId:
+ *                       type: integer
+ *                       nullable: true
+ *     responses:
+ *       200:
+ *         description: Batch save summary
+ */
+router.post('/:attemptId/answers', attemptController.saveAnswersBatch);
+
+/**
+ * @swagger
  * /api/attempts/{attemptId}/submit:
  *   post:
  *     summary: Submit a test attempt and calculate final score
@@ -76,6 +116,25 @@ router.post('/:attemptId/answer', attemptController.saveAnswer);
  *           type: integer
  *         required: true
  *         description: The attempt ID
+ *     requestBody:
+ *       required: false
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               timeTakenSeconds:
+ *                 type: integer
+ *               answers:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *                   properties:
+ *                     questionId:
+ *                       type: integer
+ *                     optionId:
+ *                       type: integer
+ *                       nullable: true
  *     responses:
  *       200:
  *         description: Final score and status

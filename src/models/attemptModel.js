@@ -6,60 +6,129 @@ const {
 } = require('./studentDashboardModel');
 const notificationModel = require('./notificationModel');
 
-async function saveAnswer(attemptId, questionId, optionId, userId = null) {
-  let connection;
-  try {
-    connection = await createDbConnection();
-
-    const [attemptRows] = await connection.query(
-      'SELECT id, user_id, test_id, status FROM test_attempts WHERE id = ?',
-      [attemptId]
-    );
-    if (attemptRows.length === 0) {
-      const err = new Error('Attempt not found');
-      err.status = 404;
+/**
+ * Normalize and validate an array of answer items, deduplicating by questionId (last write wins).
+ */
+function normalizeAnswerBatch(answers) {
+  const deduped = new Map();
+  for (const item of answers) {
+    if (!item || typeof item !== 'object') {
+      const err = new Error('Each answer must be an object with questionId and optionId');
+      err.status = 400;
       throw err;
     }
-    const attempt = attemptRows[0];
-    if (userId && Number(attempt.user_id) !== Number(userId)) {
-      const err = new Error('Unauthorized access to this attempt');
-      err.status = 403;
-      throw err;
-    }
-    if (String(attempt.status || '').toUpperCase() !== 'IN_PROGRESS') {
-      const err = new Error('Cannot save answers for an attempt that is not in progress');
+    const rawQId = item.questionId ?? item.question_id;
+    const questionId = Number(rawQId);
+    if (!rawQId || !Number.isInteger(questionId) || questionId <= 0) {
+      const err = new Error('Invalid questionId in answers');
       err.status = 400;
       throw err;
     }
 
-    const [qRows] = await connection.query(
-      `SELECT q.id, q.marks, q.negative_marks, t.negative_marking AS test_negative_marking
-       FROM questions q
-       LEFT JOIN tests t ON t.id = ?
-       WHERE q.id = ?`,
-      [attempt.test_id, questionId]
-    );
-    if (qRows.length === 0) {
+    const rawOptId = item.optionId ?? item.option_id ?? item.selected_option_id;
+    let optionId = null;
+    if (rawOptId !== null && rawOptId !== undefined && rawOptId !== '') {
+      optionId = Number(rawOptId);
+      if (!Number.isInteger(optionId) || optionId <= 0) {
+        const err = new Error(`Invalid optionId for question ${questionId}`);
+        err.status = 400;
+        throw err;
+      }
+    }
+
+    deduped.set(questionId, { questionId, optionId });
+  }
+  return Array.from(deduped.values());
+}
+
+/**
+ * Load an attempt and verify ownership and IN_PROGRESS status.
+ */
+async function loadInProgressAttempt(connection, attemptId, userId, statusErrorMessage) {
+  const [attemptRows] = await connection.query(
+    `SELECT
+       ta.*,
+       t.total_questions AS test_total_questions,
+       t.total_marks AS test_total_marks,
+       t.passing_marks,
+       t.negative_marking AS test_negative_marking,
+       COALESCE(s.name, 'General') AS test_subject_name
+     FROM test_attempts ta
+     LEFT JOIN tests t ON t.id = ta.test_id
+     LEFT JOIN subjects s ON s.id = t.subject_id
+     WHERE ta.id = ?`,
+    [attemptId]
+  );
+  if (attemptRows.length === 0) {
+    const err = new Error('Attempt not found');
+    err.status = 404;
+    throw err;
+  }
+  const attempt = attemptRows[0];
+  if (userId && Number(attempt.user_id) !== Number(userId)) {
+    const err = new Error('Unauthorized access to this attempt');
+    err.status = 403;
+    throw err;
+  }
+  if (String(attempt.status || '').toUpperCase() !== 'IN_PROGRESS') {
+    const err = new Error(statusErrorMessage);
+    err.status = 400;
+    throw err;
+  }
+  return attempt;
+}
+
+/**
+ * Validate and upsert a batch of answers for an in-progress attempt in bulk queries.
+ */
+async function upsertAttemptAnswers(connection, attempt, answers) {
+  const normalized = normalizeAnswerBatch(answers);
+  if (normalized.length === 0) {
+    return { savedCount: 0, results: [] };
+  }
+
+  const questionIds = normalized.map((a) => a.questionId);
+  const [qRows] = await connection.query(
+    `SELECT q.id, q.marks, q.negative_marks, t.negative_marking AS test_negative_marking
+     FROM questions q
+     LEFT JOIN tests t ON t.id = ?
+     WHERE q.id IN (?)`,
+    [attempt.test_id, questionIds]
+  );
+  const questionMap = new Map(qRows.map((row) => [Number(row.id), row]));
+  for (const qId of questionIds) {
+    if (!questionMap.has(qId)) {
       const err = new Error('Question not found');
       err.status = 404;
       throw err;
     }
+  }
 
-    const q = qRows[0];
+  const optionIds = [...new Set(normalized.map((a) => a.optionId).filter((id) => id !== null))];
+  const optionMap = new Map();
+  if (optionIds.length > 0) {
+    const [optRows] = await connection.query(
+      'SELECT id, question_id, is_correct FROM question_options WHERE id IN (?)',
+      [optionIds]
+    );
+    for (const row of optRows) {
+      optionMap.set(Number(row.id), row);
+    }
+  }
+
+  const evaluated = normalized.map(({ questionId, optionId }) => {
+    const q = questionMap.get(questionId);
     let isCorrect = null;
     let marksObtained = 0;
 
-    if (optionId !== null && optionId !== undefined) {
-      const [optRows] = await connection.query(
-        'SELECT is_correct FROM question_options WHERE id = ? AND question_id = ?',
-        [optionId, questionId]
-      );
-      if (optRows.length === 0) {
+    if (optionId !== null) {
+      const opt = optionMap.get(optionId);
+      if (!opt || Number(opt.question_id) !== questionId) {
         const err = new Error('Option not found for this question');
         err.status = 400;
         throw err;
       }
-      isCorrect = Boolean(optRows[0].is_correct);
+      isCorrect = Boolean(opt.is_correct);
       if (isCorrect) {
         marksObtained = Number(q.marks) > 0 ? Number(q.marks) : 1;
       } else {
@@ -71,66 +140,123 @@ async function saveAnswer(attemptId, questionId, optionId, userId = null) {
       }
     }
 
-    const [existing] = await connection.query(
-      'SELECT id FROM attempt_answers WHERE attempt_id = ? AND question_id = ?',
-      [attemptId, questionId]
-    );
+    return { questionId, optionId, isCorrect, marksObtained };
+  });
 
-    if (existing.length > 0) {
+  const [existingRows] = await connection.query(
+    'SELECT id, question_id FROM attempt_answers WHERE attempt_id = ? AND question_id IN (?)',
+    [attempt.id, questionIds]
+  );
+  const existingMap = new Map(existingRows.map((row) => [Number(row.question_id), row.id]));
+
+  const insertValues = [];
+  for (const item of evaluated) {
+    const existingId = existingMap.get(item.questionId);
+    const isCorrectDb = item.isCorrect === null ? null : item.isCorrect ? 1 : 0;
+    if (existingId) {
       await connection.query(
         `UPDATE attempt_answers
          SET selected_option_id = ?, is_correct = ?, marks_obtained = ?, answered_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
-        [optionId ?? null, isCorrect === null ? null : isCorrect ? 1 : 0, marksObtained, existing[0].id]
+        [item.optionId, isCorrectDb, item.marksObtained, existingId]
       );
     } else {
-      await connection.query(
-        `INSERT INTO attempt_answers (attempt_id, question_id, selected_option_id, is_correct, marks_obtained)
-         VALUES (?, ?, ?, ?, ?)`,
-        [attemptId, questionId, optionId ?? null, isCorrect === null ? null : isCorrect ? 1 : 0, marksObtained]
-      );
+      insertValues.push([
+        attempt.id,
+        item.questionId,
+        item.optionId,
+        isCorrectDb,
+        item.marksObtained,
+      ]);
     }
+  }
 
-    return { success: true, isCorrect: Boolean(isCorrect), marksObtained };
+  if (insertValues.length > 0) {
+    await connection.query(
+      `INSERT INTO attempt_answers (attempt_id, question_id, selected_option_id, is_correct, marks_obtained)
+       VALUES ?`,
+      [insertValues]
+    );
+  }
+
+  return {
+    savedCount: evaluated.length,
+    results: evaluated.map((item) => ({
+      questionId: item.questionId,
+      optionId: item.optionId,
+      isCorrect: Boolean(item.isCorrect),
+      marksObtained: item.marksObtained,
+    })),
+  };
+}
+
+async function saveAnswer(attemptId, questionId, optionId, userId = null) {
+  let connection;
+  try {
+    connection = await createDbConnection();
+    const attempt = await loadInProgressAttempt(
+      connection,
+      attemptId,
+      userId,
+      'Cannot save answers for an attempt that is not in progress'
+    );
+    const { results } = await upsertAttemptAnswers(connection, attempt, [{ questionId, optionId }]);
+    const saved = results[0];
+    return {
+      success: true,
+      isCorrect: Boolean(saved?.isCorrect),
+      marksObtained: saved?.marksObtained ?? 0,
+    };
   } finally {
     if (connection) await connection.end();
   }
 }
 
-async function submitAttempt(attemptId, timeTakenSeconds = null, userId = null) {
+async function saveAnswersBatch(attemptId, answers, userId = null) {
   let connection;
   try {
     connection = await createDbConnection();
+    await connection.beginTransaction();
 
-    const [attemptRows] = await connection.query(
-      `SELECT
-         ta.*,
-         t.total_questions AS test_total_questions,
-         t.total_marks AS test_total_marks,
-         t.passing_marks,
-         t.negative_marking AS test_negative_marking,
-         COALESCE(s.name, 'General') AS test_subject_name
-       FROM test_attempts ta
-       LEFT JOIN tests t ON t.id = ta.test_id
-       LEFT JOIN subjects s ON s.id = t.subject_id
-       WHERE ta.id = ?`,
-      [attemptId]
+    const attempt = await loadInProgressAttempt(
+      connection,
+      attemptId,
+      userId,
+      'Cannot save answers for an attempt that is not in progress'
     );
-    if (attemptRows.length === 0) {
-      const err = new Error('Attempt not found');
-      err.status = 404;
-      throw err;
+    const { savedCount } = await upsertAttemptAnswers(connection, attempt, answers);
+
+    await connection.commit();
+    return { success: true, savedCount };
+  } catch (error) {
+    if (connection) {
+      try {
+        await connection.rollback();
+      } catch (_) {
+        // Ignore rollback failure when connection is already closed
+      }
     }
-    const attemptInfo = attemptRows[0];
-    if (userId && Number(attemptInfo.user_id) !== Number(userId)) {
-      const err = new Error('Unauthorized access to this attempt');
-      err.status = 403;
-      throw err;
-    }
-    if (String(attemptInfo.status || '').toUpperCase() !== 'IN_PROGRESS') {
-      const err = new Error('Attempt is already submitted or no longer active');
-      err.status = 400;
-      throw err;
+    throw error;
+  } finally {
+    if (connection) await connection.end();
+  }
+}
+
+async function submitAttempt(attemptId, timeTakenSeconds = null, userId = null, answers = null) {
+  let connection;
+  try {
+    connection = await createDbConnection();
+    await connection.beginTransaction();
+
+    const attemptInfo = await loadInProgressAttempt(
+      connection,
+      attemptId,
+      userId,
+      'Attempt is already submitted or no longer active'
+    );
+
+    if (Array.isArray(answers) && answers.length > 0) {
+      await upsertAttemptAnswers(connection, attemptInfo, answers);
     }
 
     const questionsMap = await loadTestQuestionsMap(connection, [attemptInfo.test_id]);
@@ -194,6 +320,7 @@ async function submitAttempt(attemptId, timeTakenSeconds = null, userId = null) 
     );
 
     await notificationModel.notifyResultPublished(connection, attemptId);
+    await connection.commit();
 
     return {
       success: true,
@@ -203,6 +330,15 @@ async function submitAttempt(attemptId, timeTakenSeconds = null, userId = null) 
       accuracy: evalMetrics.accuracy,
       resultStatus: evalMetrics.resultStatus,
     };
+  } catch (error) {
+    if (connection) {
+      try {
+        await connection.rollback();
+      } catch (_) {
+        // Ignore rollback failure when connection is already closed
+      }
+    }
+    throw error;
   } finally {
     if (connection) await connection.end();
   }
@@ -462,6 +598,7 @@ async function getAllAttempts(userId) {
 
 module.exports = {
   saveAnswer,
+  saveAnswersBatch,
   submitAttempt,
   getAttemptResult,
   getAttemptAnswers,
